@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.spec
+
+# PyInstaller build artifacts
+build/
+# We can track dist or zip if desired, or keep dist excluded
+# Let's keep dist excluded from git so repo doesn't bloat with 150MB binaries, but provide portable release package or instructions
+dist/
+
+# Local databases and runtime generated PDFs
+data/*.db
+data/*.sqlite
+data/*.pdf
+reportes/
+reportes_semanales/
+
+# Environment
+.env
+.venv
+env/
+venv/
+.idea/
+.vscode/

@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ZeitTrack — NFC Zeiterfassung</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #181c27;
+    --surface2: #1f2535;
+    --border: #2a3045;
+    --accent: #3d7fff;
+    --accent-glow: rgba(61,127,255,0.18);
+    --green: #22c55e;
+    --green-bg: rgba(34,197,94,0.12);
+    --red: #ef4444;
+    --red-bg: rgba(239,68,68,0.12);
+    --amber: #f59e0b;
+    --amber-bg: rgba(245,158,11,0.12);
+    --text: #e8ecf4;
+    --text2: #8b95ab;
+    --text3: #4a5568;
+    --radius: 10px;
+    --mono: 'JetBrains Mono', monospace;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f0f2f7;
+      --surface: #ffffff;
+      --surface2: #f7f9fc;
+      --border: #dde3ef;
+      --accent: #2563eb;
+      --accent-glow: rgba(37,99,235,0.1);
+      --green-bg: rgba(34,197,94,0.08);
+      --red-bg: rgba(239,68,68,0.08);
+      --amber-bg: rgba(245,158,11,0.08);
+      --text: #111827;
+      --text2: #4b5563;
+      --text3: #9ca3af;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { font-family: 'Inter', system-ui, sans-serif; background: var(--bg); color: var(--text); font-size: 15px; }
+  body { min-height: 100vh; }
+
+  /* ── Layout ── */
+  .app { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+  @media (max-width: 700px) { .app { grid-template-columns: 1fr; } }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 24px 0;
+    display: flex; flex-direction: column;
+  }
+  .logo {
+    padding: 0 20px 24px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 16px;
+  }
+  .logo-mark { font-size: 18px; font-weight: 700; letter-spacing: -0.5px; }
+  .logo-mark span { color: var(--accent); }
+  .logo-sub { font-size: 11px; color: var(--text3); margin-top: 2px; }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 20px; cursor: pointer;
+    color: var(--text2); font-size: 13.5px; font-weight: 500;
+    border-left: 3px solid transparent;
+    transition: all .15s;
+  }
+  .nav-item:hover { color: var(--text); background: var(--surface2); }
+  .nav-item.active { color: var(--accent); border-left-color: var(--accent); background: var(--accent-glow); }
+  .nav-icon { font-size: 16px; width: 20px; text-align: center; }
+  .sidebar-footer {
+    margin-top: auto; padding: 16px 20px 0;
+    border-top: 1px solid var(--border);
+  }
+  .clock { font-family: var(--mono); font-size: 20px; font-weight: 600; color: var(--text); }
+  .clock-date { font-size: 11px; color: var(--text2); margin-top: 2px; }
+
+  /* ── Main ── */
+  .main { padding: 32px; overflow-y: auto; }
+  .page { display: none; }
+  .page.active { display: block; }
+  .page-title { font-size: 22px; font-weight: 700; margin-bottom: 6px; }
+  .page-sub { font-size: 13px; color: var(--text2); margin-bottom: 28px; }
+
+  /* ── NFC Terminal ── */
+  .nfc-terminal {
+    background: var(--surface);
+    border: 2px solid var(--border);
+    border-radius: 16px;
+    padding: 40px;
+    text-align: center;
+    max-width: 480px;
+    margin: 0 auto 32px;
+    position: relative;
+    overflow: hidden;
+  }
+  .nfc-terminal::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: radial-gradient(circle at 50% 0%, var(--accent-glow) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  .nfc-ring {
+    width: 100px; height: 100px;
+    border-radius: 50%;
+    border: 3px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    margin: 0 auto 20px;
+    position: relative;
+    font-size: 36px;
+  }
+  .nfc-ring.scanning {
+    border-color: var(--accent);
+    animation: ring-pulse 1.4s ease-in-out infinite;
+  }
+  .nfc-ring.success { border-color: var(--green); background: var(--green-bg); }
+  .nfc-ring.error { border-color: var(--red); background: var(--red-bg); }
+  @keyframes ring-pulse {
+    0%,100% { box-shadow: 0 0 0 0 var(--accent-glow); }
+    50% { box-shadow: 0 0 0 16px transparent; }
+  }
+  .nfc-label { font-size: 15px; font-weight: 600; color: var(--text); }
+  .nfc-hint { font-size: 12px; color: var(--text2); margin-top: 6px; }
+
+  .nfc-input-row { display: flex; gap: 10px; max-width: 480px; margin: 0 auto; }
+  .nfc-input {
+    flex: 1;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 11px 14px;
+    color: var(--text); font-family: var(--mono); font-size: 14px;
+    outline: none;
+  }
+  .nfc-input:focus { border-color: var(--accent); }
+  .nfc-input::placeholder { color: var(--text3); }
+
+  /* ── Buttons ── */
+  .btn {
+    padding: 9px 18px; border-radius: var(--radius);
+    border: none; cursor: pointer; font-size: 13.5px; font-weight: 600;
+    transition: all .15s; display: inline-flex; align-items: center; gap: 7px;
+  }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { filter: brightness(1.1); }
+  .btn-ghost { background: var(--surface2); color: var(--text2); border: 1px solid var(--border); }
+  .btn-ghost:hover { color: var(--text); border-color: var(--text3); }
+  .btn-danger { background: var(--red-bg); color: var(--red); border: 1px solid var(--red); }
+  .btn-sm { padding: 6px 12px; font-size: 12.5px; }
+
+  /* ── Status Badge ── */
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 10px; border-radius: 20px;
+    font-size: 12px; font-weight: 600;
+  }
+  .badge-green { background: var(--green-bg); color: var(--green); }
+  .badge-red { background: var(--red-bg); color: var(--red); }
+  .badge-amber { background: var(--amber-bg); color: var(--amber); }
+  .badge-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+  /* ── Cards ── */
+  .cards-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; margin-bottom: 28px; }
+  .stat-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 18px;
+  }
+  .stat-label { font-size: 11.5px; color: var(--text2); font-weight: 500; text-transform: uppercase; letter-spacing: .5px; }
+  .stat-value { font-size: 28px; font-weight: 700; margin-top: 6px; font-family: var(--mono); }
+  .stat-sub { font-size: 12px; color: var(--text2); margin-top: 4px; }
+
+  /* ── Table ── */
+  .table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; }
+  th { background: var(--surface2); padding: 10px 16px; font-size: 12px; font-weight: 600; color: var(--text2); text-align: left; border-bottom: 1px solid var(--border); }
+  td { padding: 12px 16px; font-size: 13.5px; border-bottom: 1px solid var(--border); }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--surface2); }
+  .mono { font-family: var(--mono); font-size: 13px; }
+
+  /* ── Log entries ── */
+  .log-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 24px; }
+  .log-entry {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 14px 18px;
+    display: flex; align-items: center; gap: 14px;
+  }
+  .log-avatar {
+    width: 38px; height: 38px; border-radius: 50%;
+    background: var(--accent-glow); border: 2px solid var(--accent);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 700; color: var(--accent); flex-shrink: 0;
+  }
+  .log-info { flex: 1; }
+  .log-name { font-weight: 600; font-size: 14px; }
+  .log-company { font-size: 12px; color: var(--text2); }
+  .log-time { font-family: var(--mono); font-size: 13px; color: var(--text2); text-align: right; }
+  .log-direction { font-size: 12px; font-weight: 600; }
+
+  /* ── Modal ── */
+  .modal-bg {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0,0,0,.55); z-index: 100;
+    align-items: center; justify-content: center;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 28px; width: 420px; max-width: 95vw;
+  }
+  .modal-title { font-size: 17px; font-weight: 700; margin-bottom: 20px; }
+  .field { margin-bottom: 16px; }
+  .field label { display: block; font-size: 12.5px; font-weight: 600; color: var(--text2); margin-bottom: 6px; }
+  .field input, .field select {
+    width: 100%; background: var(--surface2); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 10px 13px;
+    color: var(--text); font-size: 14px; outline: none;
+  }
+  .field input:focus, .field select:focus { border-color: var(--accent); }
+  .modal-row { display: flex; gap: 10px; margin-top: 20px; justify-content: flex-end; }
+
+  /* ── Toast ── */
+  .toast {
+    position: fixed; bottom: 24px; right: 24px; z-index: 200;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px 20px;
+    font-size: 14px; font-weight: 500;
+    box-shadow: 0 8px 32px rgba(0,0,0,.3);
+    transform: translateY(80px); opacity: 0;
+    transition: all .3s cubic-bezier(.34,1.56,.64,1);
+    display: flex; align-items: center; gap: 10px;
+  }
+  .toast.show { transform: translateY(0); opacity: 1; }
+  .toast.success { border-left: 4px solid var(--green); }
+  .toast.error { border-left: 4px solid var(--red); }
+  .toast.info { border-left: 4px solid var(--accent); }
+
+  /* ── Reports ── */
+  .report-controls {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px; margin-bottom: 24px;
+    display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap;
+  }
+  .report-controls .field { margin: 0; min-width: 160px; }
+  .section-title { font-size: 14px; font-weight: 700; margin-bottom: 12px; color: var(--text); }
+  .divider { border: none; border-top: 1px solid var(--border); margin: 24px 0; }
+
+  /* ── PDF Preview ── */
+  .pdf-preview {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 24px; font-family: 'Inter', sans-serif;
+  }
+  .pdf-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 2px solid var(--accent); }
+  .pdf-co { font-size: 11px; color: var(--text2); margin-top: 4px; }
+  .pdf-meta { font-size: 12px; color: var(--text2); text-align: right; }
+  .pdf-meta strong { display: block; font-size: 15px; color: var(--text); font-weight: 700; }
+  .pdf-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 24px; }
+  .pdf-sum-box { background: var(--surface2); border-radius: 8px; padding: 12px; text-align: center; }
+  .pdf-sum-val { font-size: 22px; font-weight: 700; font-family: var(--mono); }
+  .pdf-sum-lbl { font-size: 11px; color: var(--text2); margin-top: 2px; }
+  .pdf-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .pdf-table th { background: var(--accent); color: #fff; padding: 8px 12px; text-align: left; }
+  .pdf-table td { padding: 8px 12px; border-bottom: 1px solid var(--border); }
+  .pdf-table tr:nth-child(even) td { background: var(--surface2); }
+  .pdf-footer { margin-top: 20px; font-size: 11px; color: var(--text3); text-align: right; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="logo">
+      <div class="logo-mark">Zeit<span>Track</span></div>
+      <div class="logo-sub">NFC Zeiterfassung</div>
+    </div>
+    <div class="nav-item active" onclick="showPage('terminal')">
+      <span class="nav-icon">📡</span> NFC Terminal
+    </div>
+    <div class="nav-item" onclick="showPage('log')">
+      <span class="nav-icon">📋</span> Stempellog
+    </div>
+    <div class="nav-item" onclick="showPage('employees')">
+      <span class="nav-icon">👥</span> Mitarbeiter
+    </div>
+    <div class="nav-item" onclick="showPage('reports')">
+      <span class="nav-icon">📊</span> Reports
+    </div>
+    <div class="nav-item" onclick="showPage('settings')">
+      <span class="nav-icon">⚙️</span> Einstellungen
+    </div>
+    <div class="sidebar-footer">
+      <div class="clock" id="clock">00:00:00</div>
+      <div class="clock-date" id="clockDate"></div>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="main">
+
+    <!-- ── Page: NFC Terminal ── -->
+    <div class="page active" id="page-terminal">
+      <div class="page-title">NFC Terminal</div>
+      <div class="page-sub">NFC-Tag an Lesegerät halten oder UID unten eingeben</div>
+
+      <div class="nfc-terminal">
+        <div class="nfc-ring" id="nfcRing">📶</div>
+        <div class="nfc-label" id="nfcLabel">Bereit zum Lesen</div>
+        <div class="nfc-hint" id="nfcHint">Bitte NFC-Tag an das Gerät halten</div>
+      </div>
+
+      <div class="nfc-input-row">
+        <input class="nfc-input" id="nfcUid" placeholder="NFC UID simulieren (z.B. A1:B2:C3:D4)" onkeydown="if(event.key==='Enter') processNFC()"/>
+        <button class="btn btn-primary" onclick="processNFC()">📡 Einlesen</button>
+        <button class="btn btn-ghost" onclick="randomNFC()">🎲 Zufalls-Tag</button>
+      </div>
+
+      <hr class="divider">
+      <div class="section-title">Letzte Aktivitäten</div>
+      <div class="log-list" id="recentLog"></div>
+    </div>
+
+    <!-- ── Page: Stempellog ── -->
+    <div class="page" id="page-log">
+      <div class="page-title">Stempellog</div>
+      <div class="page-sub">Alle Ein- und Ausstempelungen</div>
+      <div class="cards-row">
+        <div class="stat-card">
+          <div class="stat-label">Heute Eingestempelt</div>
+          <div class="stat-value" id="statIn">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Aktuell Anwesend</div>
+          <div class="stat-value" id="statPresent">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Heute Stunden</div>
+          <div class="stat-value" id="statHours">0.0</div>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Name</th><th>Firma</th><th>Eingang</th><th>Ausgang</th><th>Dauer</th><th>Status</th></tr></thead>
+          <tbody id="logTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ── Page: Mitarbeiter ── -->
+    <div class="page" id="page-employees">
+      <div class="page-title">Mitarbeiter</div>
+      <div class="page-sub">NFC-Tags und Mitarbeiterdaten verwalten</div>
+      <div style="margin-bottom:16px">
+        <button class="btn btn-primary" onclick="openNewEmployee()">➕ Neuer Mitarbeiter</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Name</th><th>Firma</th><th>NFC UID</th><th>Status</th><th>Aktion</th></tr></thead>
+          <tbody id="empTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ── Page: Reports ── -->
+    <div class="page" id="page-reports">
+      <div class="page-title">Reports</div>
+      <div class="page-sub">Arbeitszeit-Auswertung pro Mitarbeiter</div>
+      <div class="report-controls">
+        <div class="field">
+          <label>Mitarbeiter</label>
+          <select id="repEmployee">
+            <option value="">Alle</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Firma</label>
+          <select id="repCompany">
+            <option value="">Alle</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Von</label>
+          <input type="date" id="repFrom">
+        </div>
+        <div class="field">
+          <label>Bis</label>
+          <input type="date" id="repTo">
+        </div>
+        <button class="btn btn-primary" onclick="generateReport()">📊 Report generieren</button>
+        <button class="btn btn-ghost" onclick="printReport()">🖨️ Drucken</button>
+        <button class="btn btn-ghost" onclick="downloadPDF()">⬇️ PDF</button>
+      </div>
+      <div id="reportOutput"></div>
+    </div>
+
+    <!-- ── Page: Einstellungen ── -->
+    <div class="page" id="page-settings">
+      <div class="page-title">Einstellungen</div>
+      <div class="page-sub">System-Konfiguration</div>
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;max-width:480px">
+        <div class="field">
+          <label>Firmenname (für Reports)</label>
+          <input type="text" id="settingCompany" value="Meine Firma GmbH">
+        </div>
+        <div class="field">
+          <label>Druckerpool</label>
+          <input type="text" id="settingPrinter" placeholder="\\SERVER\Drucker1">
+        </div>
+        <div class="field">
+          <label>Report-Sprache</label>
+          <select id="settingLang">
+            <option>Deutsch</option>
+            <option>Englisch</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Auto-Report (täglich)</label>
+          <select id="settingAuto">
+            <option value="off">Aus</option>
+            <option value="18">18:00 Uhr</option>
+            <option value="20">20:00 Uhr</option>
+            <option value="end">Bei letztem Ausstempeln</option>
+          </select>
+        </div>
+        <button class="btn btn-primary" onclick="saveSettings()">💾 Speichern</button>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- Modal: Neuer Mitarbeiter / NFC unbekannt -->
+<div class="modal-bg" id="modalEmployee">
+  <div class="modal">
+    <div class="modal-title" id="modalTitle">Mitarbeiter erfassen</div>
+    <div class="field">
+      <label>NFC UID</label>
+      <input type="text" id="empUid" readonly style="opacity:.6">
+    </div>
+    <div class="field">
+      <label>Name *</label>
+      <input type="text" id="empName" placeholder="Max Mustermann">
+    </div>
+    <div class="field">
+      <label>Firma *</label>
+      <input type="text" id="empFirma" placeholder="Mustermann AG">
+    </div>
+    <div class="field">
+      <label>E-Mail</label>
+      <input type="email" id="empEmail" placeholder="max@mustermann.ch">
+    </div>
+    <div class="modal-row">
+      <button class="btn btn-ghost" onclick="closeModal()">Abbrechen</button>
+      <button class="btn btn-primary" onclick="saveEmployee()">✅ Speichern</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  State
+// ═══════════════════════════════════════════════════════
+let employees = [
+  { id:1, uid:'A1:B2:C3:D4', name:'Anna Meier', firma:'Bau AG', email:'anna@bau-ag.ch' },
+  { id:2, uid:'F5:E6:D7:C8', name:'Thomas Brunner', firma:'IT Solutions GmbH', email:'tb@it-solutions.ch' },
+  { id:3, uid:'11:22:33:44', name:'Sandra Koch', firma:'Bau AG', email:'s.koch@bau-ag.ch' },
+];
+
+let stampLog = [];
+let pendingUid = null;
+let editingEmpId = null;
+
+// Generate some demo data for today
+(function seedDemo() {
+  const today = new Date();
+  const fmt = d => d.toISOString();
+  function addEntry(empId, inHour, inMin, outHour, outMin) {
+    const inn = new Date(today); inn.setHours(inHour, inMin, 0, 0);
+    const out = outHour !== null ? new Date(today) : null;
+    if (out) out.setHours(outHour, outMin, 0, 0);
+    stampLog.push({ id: stampLog.length+1, empId, inn: fmt(inn), out: out ? fmt(out) : null });
+  }
+  addEntry(1, 7, 55, 12, 3);
+  addEntry(1, 13, 1, null, null);
+  addEntry(2, 8, 30, 12, 15);
+  addEntry(2, 13, 10, 17, 22);
+  addEntry(3, 9, 0, null, null);
+})();
+
+// ═══════════════════════════════════════════════════════
+//  Clock
+// ═══════════════════════════════════════════════════════
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock').textContent = now.toLocaleTimeString('de-CH');
+  document.getElementById('clockDate').textContent = now.toLocaleDateString('de-CH', { weekday:'long', day:'numeric', month:'long' });
+}
+setInterval(updateClock, 1000); updateClock();
+
+// ═══════════════════════════════════════════════════════
+//  Navigation
+// ═══════════════════════════════════════════════════════
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  event.currentTarget.classList.add('active');
+  if (id === 'log') renderLog();
+  if (id === 'employees') renderEmployees();
+  if (id === 'reports') initReports();
+}
+
+// ═══════════════════════════════════════════════════════
+//  NFC Processing
+// ═══════════════════════════════════════════════════════
+function randomNFC() {
+  const tags = ['A1:B2:C3:D4', 'F5:E6:D7:C8', '11:22:33:44', 'FF:00:AB:CD', '99:88:77:66'];
+  document.getElementById('nfcUid').value = tags[Math.floor(Math.random()*tags.length)];
+  processNFC();
+}
+
+function processNFC() {
+  const uid = document.getElementById('nfcUid').value.trim().toUpperCase();
+  if (!uid) { showToast('Bitte UID eingeben', 'error'); return; }
+
+  const ring = document.getElementById('nfcRing');
+  const label = document.getElementById('nfcLabel');
+  const hint = document.getElementById('nfcHint');
+
+  ring.className = 'nfc-ring scanning';
+  label.textContent = 'Lese Tag…';
+  hint.textContent = uid;
+
+  setTimeout(() => {
+    const emp = employees.find(e => e.uid === uid);
+    if (emp) {
+      stamp(emp, uid);
+      ring.className = 'nfc-ring success'; ring.textContent = '✅';
+      label.textContent = emp.name;
+      hint.textContent = emp.firma;
+      setTimeout(() => { ring.className='nfc-ring'; ring.textContent='📶'; label.textContent='Bereit zum Lesen'; hint.textContent='Bitte NFC-Tag an das Gerät halten'; }, 3000);
+    } else {
+      ring.className = 'nfc-ring error'; ring.textContent = '❓';
+      label.textContent = 'Unbekannter Tag';
+      hint.textContent = uid;
+      pendingUid = uid;
+      openNewEmployee(uid);
+      setTimeout(() => { ring.className='nfc-ring'; ring.textContent='📶'; label.textContent='Bereit zum Lesen'; hint.textContent='Bitte NFC-Tag an das Gerät halten'; }, 2000);
+    }
+    document.getElementById('nfcUid').value = '';
+  }, 800);
+}
+
+function stamp(emp, uid) {
+  const now = new Date().toISOString();
+  const open = stampLog.find(e => e.empId === emp.id && !e.out);
+  if (open) {
+    open.out = now;
+    const dur = formatDuration(open.inn, open.out);
+    showToast(`${emp.name} ausgestempelt — ${dur}`, 'info');
+    addRecentLog(emp, 'Ausgang', open.inn, open.out);
+  } else {
+    stampLog.push({ id: stampLog.length+1, empId: emp.id, inn: now, out: null });
+    showToast(`${emp.name} eingestempelt ✅`, 'success');
+    addRecentLog(emp, 'Eingang', now, null);
+  }
+  updateStatCards();
+}
+
+function addRecentLog(emp, dir, inn, out) {
+  const container = document.getElementById('recentLog');
+  const entry = document.createElement('div');
+  entry.className = 'log-entry';
+  const initials = emp.name.split(' ').map(w=>w[0]).join('').substring(0,2);
+  const badge = dir === 'Eingang'
+    ? `<span class="badge badge-green"><span class="badge-dot"></span>Eingang</span>`
+    : `<span class="badge badge-red"><span class="badge-dot"></span>Ausgang</span>`;
+  entry.innerHTML = `
+    <div class="log-avatar">${initials}</div>
+    <div class="log-info">
+      <div class="log-name">${emp.name}</div>
+      <div class="log-company">${emp.firma}</div>
+    </div>
+    ${badge}
+    <div class="log-time">${new Date(inn).toLocaleTimeString('de-CH')}</div>
+  `;
+  container.insertBefore(entry, container.firstChild);
+  if (container.children.length > 5) container.removeChild(container.lastChild);
+}
+
+// ═══════════════════════════════════════════════════════
+//  Stats
+// ═══════════════════════════════════════════════════════
+function updateStatCards() {
+  const today = new Date().toDateString();
+  const todayEntries = stampLog.filter(e => new Date(e.inn).toDateString() === today);
+  const present = stampLog.filter(e => new Date(e.inn).toDateString() === today && !e.out);
+  const totalMs = todayEntries.filter(e=>e.out).reduce((s,e)=> s+(new Date(e.out)-new Date(e.inn)),0);
+  document.getElementById('statIn').textContent = todayEntries.length;
+  document.getElementById('statPresent').textContent = present.length;
+  document.getElementById('statHours').textContent = (totalMs/3600000).toFixed(1);
+}
+updateStatCards();
+
+// ═══════════════════════════════════════════════════════
+//  Log Table
+// ═══════════════════════════════════════════════════════
+function renderLog() {
+  updateStatCards();
+  const tbody = document.getElementById('logTable');
+  tbody.innerHTML = '';
+  const sorted = [...stampLog].reverse();
+  sorted.forEach(entry => {
+    const emp = employees.find(e => e.id === entry.empId);
+    if (!emp) return;
+    const dur = entry.out ? formatDuration(entry.inn, entry.out) : '—';
+    const status = entry.out
+      ? `<span class="badge badge-green">✓ Komplett</span>`
+      : `<span class="badge badge-amber">⏳ Aktiv</span>`;
+    tbody.innerHTML += `<tr>
+      <td><strong>${emp.name}</strong></td>
+      <td>${emp.firma}</td>
+      <td class="mono">${fmtDT(entry.inn)}</td>
+      <td class="mono">${entry.out ? fmtDT(entry.out) : '—'}</td>
+      <td class="mono">${dur}</td>
+      <td>${status}</td>
+    </tr>`;
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+//  Employees Table
+// ═══════════════════════════════════════════════════════
+function renderEmployees() {
+  const tbody = document.getElementById('empTable');
+  tbody.innerHTML = '';
+  employees.forEach(emp => {
+    const active = stampLog.find(e => e.empId === emp.id && !e.out);
+    const status = active
+      ? `<span class="badge badge-green"><span class="badge-dot"></span>Anwesend</span>`
+      : `<span class="badge badge-red"><span class="badge-dot"></span>Abwesend</span>`;
+    tbody.innerHTML += `<tr>
+      <td><strong>${emp.name}</strong><br><span style="font-size:12px;color:var(--text2)">${emp.email||''}</span></td>
+      <td>${emp.firma}</td>
+      <td class="mono" style="font-size:12px">${emp.uid}</td>
+      <td>${status}</td>
+      <td>
+        <button class="btn btn-ghost btn-sm" onclick="editEmployee(${emp.id})">✏️ Bearbeiten</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteEmployee(${emp.id})">🗑️</button>
+      </td>
+    </tr>`;
+  });
+}
+
+function editEmployee(id) {
+  const emp = employees.find(e => e.id === id);
+  editingEmpId = id;
+  document.getElementById('modalTitle').textContent = 'Mitarbeiter bearbeiten';
+  document.getElementById('empUid').value = emp.uid;
+  document.getElementById('empName').value = emp.name;
+  document.getElementById('empFirma').value = emp.firma;
+  document.getElementById('empEmail').value = emp.email || '';
+  document.getElementById('modalEmployee').classList.add('open');
+}
+
+function deleteEmployee(id) {
+  if (!confirm('Mitarbeiter wirklich löschen?')) return;
+  employees = employees.filter(e => e.id !== id);
+  renderEmployees();
+  showToast('Mitarbeiter gelöscht', 'info');
+}
+
+function openNewEmployee(uid) {
+  editingEmpId = null;
+  document.getElementById('modalTitle').textContent = 'Neuen Mitarbeiter erfassen';
+  document.getElementById('empUid').value = uid || '';
+  document.getElementById('empName').value = '';
+  document.getElementById('empFirma').value = '';
+  document.getElementById('empEmail').value = '';
+  document.getElementById('modalEmployee').classList.add('open');
+}
+
+function saveEmployee() {
+  const name = document.getElementById('empName').value.trim();
+  const firma = document.getElementById('empFirma').value.trim();
+  const uid = document.getElementById('empUid').value.trim();
+  const email = document.getElementById('empEmail').value.trim();
+  if (!name || !firma) { showToast('Name und Firma sind Pflichtfelder', 'error'); return; }
+
+  if (editingEmpId) {
+    const emp = employees.find(e => e.id === editingEmpId);
+    Object.assign(emp, { name, firma, uid, email });
+    showToast('Mitarbeiter aktualisiert', 'success');
+  } else {
+    employees.push({ id: Date.now(), uid, name, firma, email });
+    showToast(`${name} erfasst`, 'success');
+    if (pendingUid) { stamp({ id: employees[employees.length-1].id, name, firma }, pendingUid); pendingUid = null; }
+  }
+  closeModal();
+  renderEmployees();
+}
+
+function closeModal() {
+  document.getElementById('modalEmployee').classList.remove('open');
+  editingEmpId = null;
+  pendingUid = null;
+}
+
+// ═══════════════════════════════════════════════════════
+//  Reports
+// ═══════════════════════════════════════════════════════
+function initReports() {
+  const empSel = document.getElementById('repEmployee');
+  const compSel = document.getElementById('repCompany');
+  empSel.innerHTML = '<option value="">Alle Mitarbeiter</option>';
+  compSel.innerHTML = '<option value="">Alle Firmen</option>';
+  employees.forEach(e => { empSel.innerHTML += `<option value="${e.id}">${e.name}</option>`; });
+  [...new Set(employees.map(e=>e.firma))].forEach(f => { compSel.innerHTML += `<option>${f}</option>`; });
+  const today = new Date();
+  const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
+  document.getElementById('repFrom').value = firstDay.toISOString().split('T')[0];
+  document.getElementById('repTo').value = today.toISOString().split('T')[0];
+}
+
+function generateReport() {
+  const empId = document.getElementById('repEmployee').value;
+  const company = document.getElementById('repCompany').value;
+  const from = new Date(document.getElementById('repFrom').value);
+  const to = new Date(document.getElementById('repTo').value);
+  to.setHours(23,59,59);
+
+  let filtered = stampLog.filter(e => {
+    const d = new Date(e.inn);
+    return d >= from && d <= to;
+  });
+
+  if (empId) filtered = filtered.filter(e => e.empId == empId);
+  if (company) filtered = filtered.filter(e => { const emp = employees.find(x=>x.id===e.empId); return emp && emp.firma === company; });
+
+  // Group by employee
+  const groups = {};
+  filtered.forEach(entry => {
+    if (!groups[entry.empId]) groups[entry.empId] = [];
+    groups[entry.empId].push(entry);
+  });
+
+  const container = document.getElementById('reportOutput');
+  if (!Object.keys(groups).length) { container.innerHTML = '<div style="color:var(--text2);text-align:center;padding:40px">Keine Daten für diesen Zeitraum</div>'; return; }
+
+  let html = '';
+  Object.entries(groups).forEach(([eid, entries]) => {
+    const emp = employees.find(e => e.id == eid);
+    if (!emp) return;
+    const totalMs = entries.filter(e=>e.out).reduce((s,e)=>s+(new Date(e.out)-new Date(e.inn)),0);
+    const totalH = (totalMs/3600000).toFixed(2);
+    const days = [...new Set(entries.map(e=>new Date(e.inn).toDateString()))].length;
+
+    html += `
+    <div class="pdf-preview" style="margin-bottom:20px" id="report-${eid}">
+      <div class="pdf-header">
+        <div>
+          <strong style="font-size:17px">${emp.name}</strong>
+          <div class="pdf-co">📧 ${emp.email||'–'} &nbsp;·&nbsp; 🏢 ${emp.firma}</div>
+        </div>
+        <div class="pdf-meta">
+          <strong>Arbeitszeitbericht</strong>
+          ${fmtDate(from)} – ${fmtDate(to)}
+        </div>
+      </div>
+      <div class="pdf-summary">
+        <div class="pdf-sum-box"><div class="pdf-sum-val">${totalH}h</div><div class="pdf-sum-lbl">Gesamtstunden</div></div>
+        <div class="pdf-sum-box"><div class="pdf-sum-val">${days}</div><div class="pdf-sum-lbl">Arbeitstage</div></div>
+        <div class="pdf-sum-box"><div class="pdf-sum-val">${entries.length}</div><div class="pdf-sum-lbl">Einträge</div></div>
+      </div>
+      <table class="pdf-table">
+        <thead><tr><th>Datum</th><th>Eingang</th><th>Ausgang</th><th>Dauer</th><th>Status</th></tr></thead>
+        <tbody>
+          ${entries.map(e => {
+            const dur = e.out ? formatDuration(e.inn, e.out) : '—';
+            return `<tr>
+              <td>${new Date(e.inn).toLocaleDateString('de-CH', {weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'})}</td>
+              <td>${new Date(e.inn).toLocaleTimeString('de-CH')}</td>
+              <td>${e.out ? new Date(e.out).toLocaleTimeString('de-CH') : '—'}</td>
+              <td>${dur}</td>
+              <td>${e.out ? '✓' : '⏳ Offen'}</td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+      <div class="pdf-footer">Generiert: ${new Date().toLocaleString('de-CH')} · ZeitTrack NFC System</div>
+    </div>`;
+  });
+
+  container.innerHTML = html;
+}
+
+function printReport() {
+  generateReport();
+  setTimeout(() => window.print(), 400);
+}
+
+function downloadPDF() {
+  generateReport();
+  showToast('In der Produktivversion: PDF-Export via ReportLab (Python-Backend)', 'info');
+}
+
+function saveSettings() {
+  showToast('Einstellungen gespeichert', 'success');
+}
+
+// ═══════════════════════════════════════════════════════
+//  Helpers
+// ═══════════════════════════════════════════════════════
+function formatDuration(a, b) {
+  const ms = new Date(b) - new Date(a);
+  const h = Math.floor(ms/3600000);
+  const m = Math.floor((ms%3600000)/60000);
+  return `${h}h ${String(m).padStart(2,'0')}m`;
+}
+function fmtDT(iso) {
+  const d = new Date(iso);
+  return d.toLocaleString('de-CH', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' });
+}
+function fmtDate(d) {
+  return new Date(d).toLocaleDateString('de-CH', {day:'2-digit',month:'2-digit',year:'numeric'});
+}
+
+let toastTimer;
+function showToast(msg, type='info') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `toast show ${type}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>t.classList.remove('show'), 3200);
+}
+
+// Init recent log display
+document.addEventListener('DOMContentLoaded', () => {
+  stampLog.slice(-3).reverse().forEach(e => {
+    const emp = employees.find(x=>x.id===e.empId);
+    if (emp) addRecentLog(emp, e.out ? 'Ausgang' : 'Eingang', e.inn, e.out);
+  });
+});
+</script>
+</body>
+</html>
