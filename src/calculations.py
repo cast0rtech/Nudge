@@ -6,6 +6,8 @@ Handles work hours calculation, lunch breaks, 9:00 morning break rules, and week
 from datetime import datetime, date, timedelta
 from typing import Dict, Any, Tuple, List, Optional
 
+from src.i18n import tr
+
 MORNING_BREAK_MINUTES = 30  # Fixed 30 minutes (media hora fija)
 
 def parse_iso_datetime(dt_str: Optional[str]) -> Optional[datetime]:
@@ -71,7 +73,7 @@ def calculate_entry_durations(entry: Dict[str, Any]) -> Dict[str, Any]:
         "total_break_minutes": total_break,
         "net_minutes": net_minutes,
         "gross_str": format_minutes_hhmm(gross_minutes),
-        "net_str": format_minutes_hhmm(net_minutes) if dt_out else f"{format_minutes_hhmm(net_minutes)} (en curso)",
+        "net_str": format_minutes_hhmm(net_minutes) if dt_out else f"{format_minutes_hhmm(net_minutes)} {tr('in_progress_suffix')}",
         "net_hours_float": round(net_minutes / 60.0, 2)
     }
 

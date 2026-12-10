@@ -112,10 +112,33 @@ def test_ui_import():
     test_db = Database()
     window = MainWindow(test_db)
     assert window is not None
+    window.close()
     print(" -> UI import & initialization PASSED!")
+
+def test_i18n_and_nfc():
+    print("[4/4] Testing i18n translations and NFC reader module...")
+    from src.i18n import TRANSLATIONS, set_language, tr
+    de_keys = set(TRANSLATIONS["de"].keys())
+    es_keys = set(TRANSLATIONS["es"].keys())
+    en_keys = set(TRANSLATIONS["en"].keys())
+    assert de_keys == es_keys, f"DE vs ES key mismatch: {de_keys ^ es_keys}"
+    assert de_keys == en_keys, f"DE vs EN key mismatch: {de_keys ^ en_keys}"
+
+    set_language("de")
+    assert tr("term_ready") == "Bereit zum Lesen"
+    set_language("es")
+    assert tr("term_ready") == "Listo para escanear"
+    set_language("en")
+    assert tr("term_ready") == "Ready to scan"
+
+    from src.nfc_reader import select_preferred_reader
+    sel = select_preferred_reader(["ACS ACR1552 1S CL Reader SAM 0", "ACS ACR1552 1S CL Reader PICC 0"])
+    assert sel == "ACS ACR1552 1S CL Reader PICC 0", f"Expected PICC reader, got {sel}"
+    print(" -> i18n & NFC reader selection PASSED!")
 
 if __name__ == "__main__":
     test_calculations()
     test_database_and_pdf()
     test_ui_import()
+    test_i18n_and_nfc()
     print("\nALL VERIFICATION TESTS COMPLETED SUCCESSFULLY! 🎉")

@@ -19,6 +19,7 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 
 from src.calculations import calculate_entry_durations, format_minutes_hhmm, parse_iso_datetime
+from src.i18n import tr, get_weekdays_short
 
 class PDFReportGenerator:
     def __init__(self, company_name: str = "ZeitTrack Systems"):
@@ -152,8 +153,8 @@ class PDFReportGenerator:
                 Paragraph(f"<b>{self.company_name}</b>", self.styles["CompanyHeader"])
             ],
             [
-                Paragraph(f"Período: <b>{period_str}</b>", self.styles["ReportSubtitle"]),
-                Paragraph(f"Generado: {datetime.now().strftime('%d/%m/%Y %H:%M')}", self.styles["MetaText"])
+                Paragraph(f"{tr('pdf_period')} <b>{period_str}</b>", self.styles["ReportSubtitle"]),
+                Paragraph(f"{tr('pdf_generated')} {datetime.now().strftime('%d/%m/%Y %H:%M')}", self.styles["MetaText"])
             ]
         ]
         t_header = Table(header_table_data, colWidths=[105 * mm, 75 * mm])
@@ -168,30 +169,30 @@ class PDFReportGenerator:
         story.append(Spacer(1, 8 * mm))
 
         # ── 2. Employee Details Card ──
-        emp_name = employee.get("name", "Desconocido")
+        emp_name = employee.get("name", "—")
         emp_company = employee.get("company", "—")
         emp_email = employee.get("email", "—") or "—"
         emp_uid = employee.get("uid", "—")
         def_lunch = employee.get("default_lunch_break_minutes", 60)
-        def_morning = "Habilitada (30m)" if employee.get("default_morning_break") else "Deshabilitada"
+        def_morning = tr("pdf_enabled_30") if employee.get("default_morning_break") else tr("pdf_disabled")
 
         emp_info_data = [
             [
-                Paragraph("<b>Trabajador:</b>", self.styles["TableCellBold"]),
+                Paragraph(f"<b>{tr('pdf_employee')}</b>", self.styles["TableCellBold"]),
                 Paragraph(emp_name, self.styles["TableCell"]),
-                Paragraph("<b>Empresa:</b>", self.styles["TableCellBold"]),
+                Paragraph(f"<b>{tr('pdf_company')}</b>", self.styles["TableCellBold"]),
                 Paragraph(emp_company, self.styles["TableCell"])
             ],
             [
                 Paragraph("<b>NFC UID:</b>", self.styles["TableCellBold"]),
                 Paragraph(emp_uid, self.styles["TableCell"]),
-                Paragraph("<b>E-Mail:</b>", self.styles["TableCellBold"]),
+                Paragraph(f"<b>{tr('pdf_email')}</b>", self.styles["TableCellBold"]),
                 Paragraph(emp_email, self.styles["TableCell"])
             ],
             [
-                Paragraph("<b>Pausa Mediodía Def.:</b>", self.styles["TableCellBold"]),
+                Paragraph(f"<b>{tr('pdf_def_lunch')}</b>", self.styles["TableCellBold"]),
                 Paragraph(f"{def_lunch} min", self.styles["TableCell"]),
-                Paragraph("<b>Pausa 9:00 Def.:</b>", self.styles["TableCellBold"]),
+                Paragraph(f"<b>{tr('pdf_def_morning')}</b>", self.styles["TableCellBold"]),
                 Paragraph(def_morning, self.styles["TableCell"])
             ]
         ]
@@ -216,19 +217,19 @@ class PDFReportGenerator:
 
         table_rows = [
             [
-                Paragraph("<b>Fecha</b>", self.styles["TableHeader"]),
-                Paragraph("<b>Día</b>", self.styles["TableHeader"]),
-                Paragraph("<b>Entrada</b>", self.styles["TableHeader"]),
-                Paragraph("<b>Salida</b>", self.styles["TableHeader"]),
-                Paragraph("<b>Pausa Med.</b>", self.styles["TableHeader"]),
-                Paragraph("<b>Pausa 9:00</b>", self.styles["TableHeader"]),
-                Paragraph("<b>Bruto</b>", self.styles["TableHeader"]),
-                Paragraph("<b>Neto</b>", self.styles["TableHeader"]),
-                Paragraph("<b>Estado</b>", self.styles["TableHeader"]),
+                Paragraph(f"<b>{tr('col_date')}</b>", self.styles["TableHeader"]),
+                Paragraph(f"<b>{tr('col_day')}</b>", self.styles["TableHeader"]),
+                Paragraph(f"<b>{tr('col_in')}</b>", self.styles["TableHeader"]),
+                Paragraph(f"<b>{tr('col_out')}</b>", self.styles["TableHeader"]),
+                Paragraph(f"<b>{tr('col_lunch')}</b>", self.styles["TableHeader"]),
+                Paragraph(f"<b>{tr('col_morning')}</b>", self.styles["TableHeader"]),
+                Paragraph(f"<b>{tr('pdf_col_gross')}</b>", self.styles["TableHeader"]),
+                Paragraph(f"<b>{tr('pdf_col_net')}</b>", self.styles["TableHeader"]),
+                Paragraph(f"<b>{tr('col_status')}</b>", self.styles["TableHeader"]),
             ]
         ]
 
-        weekday_names = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
+        weekday_names = get_weekdays_short()
 
         # Sort chronologically
         sorted_entries = sorted(entries, key=lambda x: x.get("clock_in", ""))
@@ -246,12 +247,12 @@ class PDFReportGenerator:
             else:
                 date_str, day_name, time_in_str = "—", "—", "—"
 
-            time_out_str = dt_out.strftime("%H:%M") if dt_out else "En curso"
+            time_out_str = dt_out.strftime("%H:%M") if dt_out else tr("status_in_progress")
             lunch_str = f"{calc['lunch_break_minutes']}m"
             morning_str = "30m" if calc["morning_break_enabled"] else "0m"
             gross_str = calc["gross_str"]
             net_str = format_minutes_hhmm(calc["net_minutes"])
-            status_str = "✓ Completo" if dt_out else "⏳ Activo"
+            status_str = tr("status_complete") if dt_out else tr("status_active")
 
             total_gross_min += calc["gross_minutes"]
             total_net_min += calc["net_minutes"]
@@ -282,11 +283,11 @@ class PDFReportGenerator:
                 Paragraph(str(len(entries)), self.styles["CardValue"])
             ],
             [
-                Paragraph("HORAS NETAS", self.styles["CardLabel"]),
-                Paragraph("HORAS BRUTAS", self.styles["CardLabel"]),
-                Paragraph("TOTAL PAUSAS", self.styles["CardLabel"]),
-                Paragraph("DÍAS TRABAJADOS", self.styles["CardLabel"]),
-                Paragraph("REGISTROS", self.styles["CardLabel"])
+                Paragraph(tr("rep_kpi_net"), self.styles["CardLabel"]),
+                Paragraph(tr("rep_kpi_gross"), self.styles["CardLabel"]),
+                Paragraph(tr("rep_kpi_pause"), self.styles["CardLabel"]),
+                Paragraph(tr("rep_kpi_days"), self.styles["CardLabel"]),
+                Paragraph(tr("rep_kpi_count"), self.styles["CardLabel"])
             ]
         ]
         t_kpi = Table(kpi_data, colWidths=[36 * mm, 36 * mm, 36 * mm, 36 * mm, 36 * mm])
@@ -302,7 +303,7 @@ class PDFReportGenerator:
         story.append(Spacer(1, 6 * mm))
 
         # ── 5. Detailed Table ──
-        story.append(Paragraph("<b>Detalle Diario de Presencia y Pausas</b>", self.styles["SectionHeading"]))
+        story.append(Paragraph(f"<b>{tr('pdf_section_details')}</b>", self.styles["SectionHeading"]))
         
         # Col widths summing to 180mm
         col_widths = [22 * mm, 14 * mm, 18 * mm, 18 * mm, 22 * mm, 20 * mm, 20 * mm, 24 * mm, 22 * mm]
@@ -328,8 +329,8 @@ class PDFReportGenerator:
         # ── 6. Signature & Validation Block ──
         sig_data = [
             [
-                Paragraph("Firma del Trabajador: ____________________________", self.styles["TableCellBold"]),
-                Paragraph("Vº Bº Responsable: ____________________________", self.styles["TableCellBold"])
+                Paragraph(f"{tr('pdf_sig_emp')} ____________________________", self.styles["TableCellBold"]),
+                Paragraph(f"{tr('pdf_sig_mgr')} ____________________________", self.styles["TableCellBold"])
             ]
         ]
         t_sig = Table(sig_data, colWidths=[90 * mm, 90 * mm])
@@ -343,7 +344,7 @@ class PDFReportGenerator:
             HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#cbd5e1")),
             Spacer(1, 2 * mm),
             Paragraph(
-                f"Documento oficial de control horario generado por ZeitTrack NFC. Entrada y Salida obligatorias. Pausa mediodía regulada (def. 1h) y pausa 9:00 (30m).",
+                tr("pdf_footer"),
                 self.styles["FooterNote"]
             )
         ]))
@@ -372,7 +373,7 @@ class PDFReportGenerator:
 
         start_str = monday.strftime("%Y-%m-%d")
         end_str = sunday.strftime("%Y-%m-%d")
-        period_str = f"Semana {iso_week} ({monday.strftime('%d/%m/%Y')} al {sunday.strftime('%d/%m/%Y')})"
+        period_str = tr("pdf_week_period", week=iso_week, monday=monday.strftime("%d/%m/%Y"), sunday=sunday.strftime("%d/%m/%Y"))
 
         generated = []
         for emp in employees:
@@ -381,14 +382,14 @@ class PDFReportGenerator:
                 continue
 
             safe_name = "".join(c for c in emp["name"] if c.isalnum() or c in (" ", "_", "-")).strip().replace(" ", "_")
-            filename = f"{safe_name}_Semana_{iso_week:02d}_{iso_year}.pdf"
+            filename = f"{safe_name}_KW_{iso_week:02d}_{iso_year}.pdf"
             filepath = os.path.join(week_folder, filename)
 
             self.generate_employee_report(
                 output_filepath=filepath,
                 employee=emp,
                 entries=entries,
-                report_title=f"Reporte Semanal de Horas — Semana {iso_week}",
+                report_title=tr("pdf_weekly_title", week=iso_week),
                 period_str=period_str,
                 is_weekly=True
             )

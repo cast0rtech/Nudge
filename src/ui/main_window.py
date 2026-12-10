@@ -1,6 +1,6 @@
 """
 Main Window for ZeitTrack / Nudge.
-Provides sidebar navigation, live digital clock, and tab switching.
+Provides sidebar navigation, live digital clock, PC/SC NFC reader worker, and live i18n.
 """
 
 from datetime import datetime
@@ -9,10 +9,11 @@ from PyQt6.QtWidgets import (
     QListWidget, QListWidgetItem, QStackedWidget, QFrame
 )
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QIcon
 
 from src.database import Database
 from src.styles import DARK_THEME
+from src.i18n import tr, get_weekdays, get_months
+from src.nfc_reader import NFCReaderWorker
 from src.ui.terminal_tab import TerminalTab
 from src.ui.log_tab import LogTab
 from src.ui.employees_tab import EmployeesTab
@@ -23,15 +24,14 @@ class MainWindow(QMainWindow):
     def __init__(self, db: Database):
         super().__init__()
         self.db = db
-        self.setWindowTitle("ZeitTrack — NFC Zeiterfassung & Control Horario")
         self.resize(1180, 780)
         self.setMinimumSize(960, 640)
-
-        # Apply dark theme
         self.setStyleSheet(DARK_THEME)
 
         self.init_ui()
+        self.retranslate_ui()
         self.init_clock()
+        self.init_nfc_reader()
 
     def init_ui(self):
         central_widget = QWidget()
@@ -49,34 +49,21 @@ class MainWindow(QMainWindow):
         sidebar_layout.setContentsMargins(0, 0, 0, 16)
         sidebar_layout.setSpacing(0)
 
-        # Logo
         lbl_logo = QLabel("Zeit<span style='color:#3d7fff;'>Track</span>")
         lbl_logo.setObjectName("logoLabel")
-        lbl_sub = QLabel("NFC Zeiterfassung")
-        lbl_sub.setObjectName("logoSub")
+        self.lbl_sub = QLabel()
+        self.lbl_sub.setObjectName("logoSub")
         sidebar_layout.addWidget(lbl_logo)
-        sidebar_layout.addWidget(lbl_sub)
+        sidebar_layout.addWidget(self.lbl_sub)
 
-        # Divider line
         div = QFrame()
         div.setStyleSheet("background-color: #2a3045; max-height: 1px;")
         sidebar_layout.addWidget(div)
 
-        # Navigation List
         self.nav_menu = QListWidget()
         self.nav_menu.setObjectName("navMenu")
-
-        nav_items = [
-            ("📡  NFC Terminal", 0),
-            ("📋  Stempellog", 1),
-            ("👥  Mitarbeiter", 2),
-            ("📊  Reports & PDFs", 3),
-            ("⚙️  Einstellungen", 4),
-        ]
-
-        for text, _ in nav_items:
-            item = QListWidgetItem(text)
-            self.nav_menu.addItem(item)
+        for _ in range(5):
+            self.nav_menu.addItem(QListWidgetItem(""))
 
         self.nav_menu.setCurrentRow(0)
         self.nav_menu.currentRowChanged.connect(self.on_nav_changed)
@@ -84,7 +71,6 @@ class MainWindow(QMainWindow):
 
         sidebar_layout.addStretch()
 
-        # Sidebar Footer: Live Clock
         footer = QFrame()
         footer.setStyleSheet("border-top: 1px solid #2a3045; padding: 14px 18px 0 18px;")
         v_footer = QVBoxLayout(footer)
@@ -102,7 +88,7 @@ class MainWindow(QMainWindow):
 
         main_layout.addWidget(sidebar)
 
-        # ── Content Pages (Stacked Widget) ──
+        # ── Content Pages ──
         self.stack = QStackedWidget()
 
         self.tab_terminal = TerminalTab(self.db)
@@ -129,6 +115,46 @@ class MainWindow(QMainWindow):
         self.tab_employees.employees_changed.connect(self.tab_log.refresh_table)
         self.tab_employees.employees_changed.connect(self.tab_reports.refresh_dropdowns)
 
+        self.tab_settings.language_changed.connect(self.on_language_changed)
+        self.tab_settings.reader_changed.connect(self.on_reader_changed)
+
+    def retranslate_ui(self):
+        self.setWindowTitle(tr("app_title"))
+        self.lbl_sub.setText(tr("logo_sub"))
+
+        nav_keys = ["nav_terminal", "nav_log", "nav_employees", "nav_reports", "nav_settings"]
+        for i, key in enumerate(nav_keys):
+            item = self.nav_menu.item(i)
+            if item:
+                item.setText(tr(key))
+
+        self.tab_terminal.retranslate_ui()
+        self.tab_log.retranslate_ui()
+        self.tab_employees.retranslate_ui()
+        self.tab_reports.retranslate_ui()
+        self.tab_settings.retranslate_ui()
+        self.update_clock()
+
+    def on_language_changed(self, _lang: str):
+        self.retranslate_ui()
+
+    def init_nfc_reader(self):
+        preferred = self.db.get_setting("nfc_reader", "")
+        self.nfc_worker = NFCReaderWorker(preferred_reader=preferred, parent=self)
+        self.nfc_worker.tag_scanned.connect(self.on_hardware_tag_scanned)
+        self.nfc_worker.status_changed.connect(self.tab_terminal.update_reader_status)
+        self.nfc_worker.start()
+
+    def on_reader_changed(self, reader_name: str):
+        if hasattr(self, "nfc_worker") and self.nfc_worker:
+            self.nfc_worker.set_preferred_reader(reader_name)
+
+    def on_hardware_tag_scanned(self, uid: str):
+        # Switch to terminal tab if not currently on it, or process directly
+        if self.stack.currentIndex() != 0:
+            self.nav_menu.setCurrentRow(0)
+        self.tab_terminal.on_hardware_tag_scanned(uid)
+
     def on_nav_changed(self, row: int):
         self.stack.setCurrentIndex(row)
         if row == 0:
@@ -140,6 +166,8 @@ class MainWindow(QMainWindow):
         elif row == 3:
             self.tab_reports.refresh_dropdowns()
             self.tab_reports.generate_manual_preview()
+        elif row == 4:
+            self.tab_settings.refresh_nfc_readers()
 
     def init_clock(self):
         self.timer = QTimer(self)
@@ -150,9 +178,13 @@ class MainWindow(QMainWindow):
     def update_clock(self):
         now = datetime.now()
         self.lbl_clock.setText(now.strftime("%H:%M:%S"))
-        # Weekday and date
-        weekdays = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
-        months = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
+        weekdays = get_weekdays()
+        months = get_months()
         day_str = weekdays[now.weekday()]
         month_str = months[now.month - 1]
-        self.lbl_date.setText(f"{day_str}, {now.day} de {month_str}")
+        self.lbl_date.setText(f"{day_str}, {now.day}. {month_str}")
+
+    def closeEvent(self, event):
+        if hasattr(self, "nfc_worker") and self.nfc_worker:
+            self.nfc_worker.stop()
+        super().closeEvent(event)

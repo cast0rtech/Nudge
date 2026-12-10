@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, pyqtSignal
 
 from src.database import Database
+from src.i18n import tr
 
 class EmployeesTab(QWidget):
     employees_changed = pyqtSignal()
@@ -19,6 +20,7 @@ class EmployeesTab(QWidget):
         super().__init__(parent)
         self.db = db
         self.init_ui()
+        self.retranslate_ui()
 
     def init_ui(self):
         layout = QVBoxLayout(self)
@@ -28,41 +30,37 @@ class EmployeesTab(QWidget):
         # Header
         top_box = QHBoxLayout()
         v_title = QVBoxLayout()
-        lbl_title = QLabel("👥 Gestión de Trabajadores (Mitarbeiter)")
-        lbl_title.setObjectName("pageTitle")
-        lbl_sub = QLabel("Configuración de tarjetas NFC, pausas habituales de mediodía y pausa de las 9:00.")
-        lbl_sub.setObjectName("pageSubtitle")
-        v_title.addWidget(lbl_title)
-        v_title.addWidget(lbl_sub)
+        self.lbl_title = QLabel()
+        self.lbl_title.setObjectName("pageTitle")
+        self.lbl_sub = QLabel()
+        self.lbl_sub.setObjectName("pageSubtitle")
+        v_title.addWidget(self.lbl_title)
+        v_title.addWidget(self.lbl_sub)
         top_box.addLayout(v_title)
 
         top_box.addStretch()
 
-        btn_new = QPushButton("➕ Nuevo Trabajador")
-        btn_new.setProperty("class", "primary")
-        btn_new.clicked.connect(lambda: self.open_employee_dialog(None))
-        top_box.addWidget(btn_new)
+        self.btn_new = QPushButton()
+        self.btn_new.setProperty("class", "primary")
+        self.btn_new.clicked.connect(lambda: self.open_employee_dialog(None))
+        top_box.addWidget(self.btn_new)
 
         layout.addLayout(top_box)
 
         # Filter bar
         filter_bar = QHBoxLayout()
         self.txt_search = QLineEdit()
-        self.txt_search.setPlaceholderText("🔍 Buscar trabajador por nombre, empresa o UID...")
         self.txt_search.textChanged.connect(self.refresh_table)
         filter_bar.addWidget(self.txt_search)
 
-        btn_refresh = QPushButton("🔄 Actualizar")
-        btn_refresh.clicked.connect(self.refresh_table)
-        filter_bar.addWidget(btn_refresh)
+        self.btn_refresh = QPushButton()
+        self.btn_refresh.clicked.connect(self.refresh_table)
+        filter_bar.addWidget(self.btn_refresh)
         layout.addLayout(filter_bar)
 
         # Table
         self.table = QTableWidget()
         self.table.setColumnCount(7)
-        self.table.setHorizontalHeaderLabels([
-            "Trabajador", "Empresa", "NFC UID", "Pausa Mediodía Def.", "Pausa 9:00 Def.", "Estado Actual", "Acciones"
-        ])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.verticalHeader().setVisible(False)
@@ -71,6 +69,16 @@ class EmployeesTab(QWidget):
 
         layout.addWidget(self.table)
 
+    def retranslate_ui(self):
+        self.lbl_title.setText(tr("emp_title"))
+        self.lbl_sub.setText(tr("emp_sub"))
+        self.btn_new.setText(tr("emp_btn_new"))
+        self.txt_search.setPlaceholderText(tr("emp_search_placeholder"))
+        self.btn_refresh.setText(tr("btn_refresh"))
+        self.table.setHorizontalHeaderLabels([
+            tr("col_employee"), tr("col_company"), tr("col_uid"),
+            tr("col_def_lunch"), tr("col_def_morning"), tr("col_curr_status"), tr("col_actions")
+        ])
         self.refresh_table()
 
     def refresh_table(self):
@@ -89,13 +97,12 @@ class EmployeesTab(QWidget):
         self.table.setRowCount(len(filtered))
 
         for row_idx, emp in enumerate(filtered):
-            # Check if currently present
             open_entry = self.db.get_open_entry(emp["id"])
             is_present = (open_entry is not None)
 
-            status_str = "🟢 Presente" if is_present else "⚪ Ausente"
+            status_str = tr("emp_present") if is_present else tr("emp_absent")
             lunch_str = f"{emp.get('default_lunch_break_minutes', 60)} min"
-            morning_str = "✅ Activa (30m)" if emp.get("default_morning_break") else "❌ Desactivada"
+            morning_str = tr("emp_morning_on") if emp.get("default_morning_break") else tr("emp_morning_off")
 
             items = [
                 QTableWidgetItem(f"{emp['name']}\n{emp.get('email') or ''}"),
@@ -110,13 +117,12 @@ class EmployeesTab(QWidget):
                 item.setTextAlignment(Qt.AlignmentFlag.AlignCenter if col_idx in (2, 3, 4, 5) else Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
                 self.table.setItem(row_idx, col_idx, item)
 
-            # Action buttons
             action_widget = QWidget()
             h_btn = QHBoxLayout(action_widget)
             h_btn.setContentsMargins(4, 2, 4, 2)
             h_btn.setSpacing(6)
 
-            btn_edit = QPushButton("✏️ Editar")
+            btn_edit = QPushButton(tr("btn_edit"))
             btn_edit.setFixedHeight(26)
             btn_edit.clicked.connect(lambda _, eid=emp["id"]: self.open_employee_dialog(eid))
 
@@ -138,19 +144,18 @@ class EmployeesTab(QWidget):
         emp = self.db.get_employee_by_id(employee_id) if is_edit else None
 
         dialog = QDialog(self)
-        dialog.setWindowTitle("Editar Trabajador" if is_edit else "Nuevo Trabajador")
+        dialog.setWindowTitle(tr("emp_dlg_edit") if is_edit else tr("emp_dlg_new"))
         dialog.setFixedWidth(460)
 
         form = QFormLayout(dialog)
         form.setSpacing(14)
 
-        # UID with generator button
         uid_layout = QHBoxLayout()
         txt_uid = QLineEdit(emp["uid"] if emp else "")
-        txt_uid.setPlaceholderText("Ej. A1:B2:C3:D4 o pase tarjeta...")
+        txt_uid.setPlaceholderText("A1:B2:C3:D4")
         uid_layout.addWidget(txt_uid)
 
-        btn_rand_uid = QPushButton("🎲 Generar UID")
+        btn_rand_uid = QPushButton(tr("emp_btn_gen_uid"))
         def gen_rand():
             import random
             bytes_rand = [f"{random.randint(0,255):02X}" for _ in range(4)]
@@ -160,33 +165,31 @@ class EmployeesTab(QWidget):
         form.addRow("NFC UID *:", uid_layout)
 
         txt_name = QLineEdit(emp["name"] if emp else "")
-        txt_name.setPlaceholderText("Nombre completo")
-        form.addRow("Nombre *:", txt_name)
+        txt_name.setPlaceholderText(tr("emp_ph_name"))
+        form.addRow(tr("emp_lbl_name"), txt_name)
 
         txt_company = QLineEdit(emp["company"] if emp else "")
-        txt_company.setPlaceholderText("Empresa o Departamento")
-        form.addRow("Empresa *:", txt_company)
+        txt_company.setPlaceholderText(tr("emp_ph_company"))
+        form.addRow(tr("emp_lbl_company"), txt_company)
 
         txt_email = QLineEdit(emp["email"] if emp and emp["email"] else "")
-        txt_email.setPlaceholderText("correo@empresa.com")
-        form.addRow("E-Mail:", txt_email)
+        txt_email.setPlaceholderText(tr("emp_ph_email"))
+        form.addRow(tr("emp_lbl_email"), txt_email)
 
-        # Lunch break configuration
         spin_lunch = QSpinBox()
         spin_lunch.setRange(0, 180)
         spin_lunch.setValue(emp["default_lunch_break_minutes"] if emp else 60)
-        spin_lunch.setSuffix(" min (Defecto: 60 min)")
-        form.addRow("Pausa Mediodía habitual:", spin_lunch)
+        spin_lunch.setSuffix(tr("emp_lunch_suffix"))
+        form.addRow(tr("emp_lbl_lunch"), spin_lunch)
 
-        # 9:00 break toggle (fixed 30 min)
-        chk_morning = QCheckBox("Habilitar pausa de las 9:00 (Fija 30 min)")
+        chk_morning = QCheckBox(tr("log_chk_morning"))
         chk_morning.setChecked(bool(emp["default_morning_break"]) if emp else False)
-        form.addRow("Pausa de las 9:00:", chk_morning)
+        form.addRow(tr("emp_lbl_morning"), chk_morning)
 
         btn_box = QHBoxLayout()
-        btn_cancel = QPushButton("Cancelar")
+        btn_cancel = QPushButton(tr("btn_cancel"))
         btn_cancel.clicked.connect(dialog.reject)
-        btn_save = QPushButton("Guardar")
+        btn_save = QPushButton(tr("btn_save"))
         btn_save.setProperty("class", "primary")
 
         def save():
@@ -194,13 +197,12 @@ class EmployeesTab(QWidget):
             name_val = txt_name.text().strip()
             comp_val = txt_company.text().strip()
             if not uid_val or not name_val or not comp_val:
-                QMessageBox.warning(dialog, "Campos obligatorios", "UID, Nombre y Empresa son campos obligatorios.")
+                QMessageBox.warning(dialog, tr("emp_req_title"), tr("emp_req_msg"))
                 return
 
-            # Check if UID is already taken by another employee
             existing = self.db.get_employee_by_uid(uid_val)
             if existing and (not is_edit or existing["id"] != employee_id):
-                QMessageBox.warning(dialog, "UID Duplicado", f"La tarjeta NFC {uid_val} ya está asignada a {existing['name']}.")
+                QMessageBox.warning(dialog, tr("emp_dup_title"), tr("emp_dup_msg", uid=uid_val, name=existing["name"]))
                 return
 
             if is_edit:
@@ -241,8 +243,8 @@ class EmployeesTab(QWidget):
             return
         reply = QMessageBox.question(
             self,
-            "Eliminar Trabajador",
-            f"¿Está seguro de eliminar a '{emp['name']}' ({emp['company']})?",
+            tr("emp_del_title"),
+            tr("emp_del_msg", name=emp["name"], company=emp["company"]),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
         if reply == QMessageBox.StandardButton.Yes:

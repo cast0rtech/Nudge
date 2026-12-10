@@ -74,9 +74,10 @@ class Database:
                 "company_name": "ZeitTrack Systems",
                 "reports_folder": os.path.join(os.path.dirname(self.db_path), "reportes"),
                 "auto_reports_folder": os.path.join(os.path.dirname(self.db_path), "reportes_semanales"),
-                "language": "es",  # 'es' or 'de' or 'en'
+                "language": "de",  # 'de', 'es', or 'en'
                 "theme": "dark",
-                "auto_weekly_reports": "1"
+                "auto_weekly_reports": "1",
+                "nfc_reader": ""
             }
             for k, v in default_settings.items():
                 cursor.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))

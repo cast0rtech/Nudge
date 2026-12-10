@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import QApplication
 from PyQt6.QtCore import Qt
 
 from src.database import Database
+from src.i18n import set_language
 from src.ui.main_window import MainWindow
 
 def main():
@@ -29,6 +30,9 @@ def main():
     # Initialize Database & Seed demo data if first run
     db = Database()
     db.seed_demo_data()
+
+    # Load configured language before building UI
+    set_language(db.get_setting("language", "de"))
 
     window = MainWindow(db)
     window.show()
